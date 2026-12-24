@@ -1,0 +1,55 @@
+name: assemble-release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble manager APK
+        run: |
+          set -euo pipefail
+          cat .apk-parts/p* | tr -d '\n' | base64 -d > systemui-manager-v9e-35262-spoofed-v2only.apk
+          test "$(wc -c < systemui-manager-v9e-35262-spoofed-v2only.apk)" -eq 8692096
+          echo "0c911c3958eb77da2a0f2d17647d965a5a7224aa591396e6a928dedc1a5944cb  systemui-manager-v9e-35262-spoofed-v2only.apk" | sha256sum -c
+      - name: Fetch kernel zip
+        run: |
+          set -euo pipefail
+          curl -sL -o rosemary-miui_a13-v9e-AnyKernel3.zip \
+            "https://github.com/OctopusAssem/NonGKI_Kernel_Build_2nd/releases/download/v9e/rosemary-miui_a13-v9e-AnyKernel3.zip"
+          echo "a648ad5022e2d81112c93633487d2910d67574e3d2405006adc19131eb07a826  rosemary-miui_a13-v9e-AnyKernel3.zip" | sha256sum -c
+      - name: Publish release v9e
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=v9e
+          TITLE="v9e — Kernel + SystemUI manager (driver 35262)"
+          BODY=$(cat <<'MD'
+          ## Verified pair for Redmi Note 10S (rosemary)
+
+          - **Kernel:** `rosemary-miui_a13-v9e-AnyKernel3.zip` — BakaSU 35262 + SUSFS + root-grant fix
+          - **Manager:** `systemui-manager-v9e-35262-spoofed-v2only.apk` — SystemUI spoof, cert eac9123b, v2-only
+
+          Install kernel, reboot, then `adb install -r` the APK. Do not mix with older white/System-Update managers.
+
+          See README for hashes and full instructions.
+          MD
+          )
+          if gh release view "$TAG" --repo OctopusAssem/rosemary-v9e-pair >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              systemui-manager-v9e-35262-spoofed-v2only.apk \
+              rosemary-miui_a13-v9e-AnyKernel3.zip \
+              --repo OctopusAssem/rosemary-v9e-pair --clobber
+          else
+            gh release create "$TAG" \
+              systemui-manager-v9e-35262-spoofed-v2only.apk \
+              rosemary-miui_a13-v9e-AnyKernel3.zip \
+              --repo OctopusAssem/rosemary-v9e-pair \
+              --title "$TITLE" \
+              --notes "$BODY"
+          fi
+          # remove chunk folder from default branch tip? keep for rebuilds
+          gh release view "$TAG" --repo OctopusAssem/rosemary-v9e-pair
