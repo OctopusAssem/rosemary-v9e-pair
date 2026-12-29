@@ -1,0 +1,54 @@
+name: assemble-release-v100
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble manager APK
+        run: |
+          set -euo pipefail
+          cat .apk-parts/p* | tr -d '\n' | base64 -d > systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk
+          test "$(wc -c < systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk)" -eq 9531904
+          echo "b3b84edbfdc0e12208567ebc4c0f200c4969132fe03c7b5da64fd0841e9878d1  systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk" | sha256sum -c
+      - name: Fetch kernel zip
+        run: |
+          set -euo pipefail
+          curl -sL -o rosemary-miui_a13-v9e-AnyKernel3.zip \
+            "https://github.com/OctopusAssem/NonGKI_Kernel_Build_2nd/releases/download/v9e/rosemary-miui_a13-v9e-AnyKernel3.zip"
+          echo "a648ad5022e2d81112c93633487d2910d67574e3d2405006adc19131eb07a826  rosemary-miui_a13-v9e-AnyKernel3.zip" | sha256sum -c
+      - name: Publish release v9e-bakasu-v1.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=v9e-bakasu-v1.0.0
+          TITLE="v9e kernel + SystemUI manager BakaSU v1.0.0 (35341)"
+          BODY=$(cat <<'MD'
+          ## Pair update — manager = upstream BakaSU v1.0.0
+
+          - **Kernel (unchanged):** `rosemary-miui_a13-v9e-AnyKernel3.zip` — driver 35262 / UAPI 6
+          - **Manager (updated):** `systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk`
+            - Package `com.miui.system.components` / label **SystemUI** (unchanged)
+            - Logo + dismiss checkbox unchanged
+            - App Info version **v1.0.0** / **35341** (matches official BakaSU)
+
+          Spoof rules kept. Only upstream manager code + displayed version were updated.
+
+          Install: flash kernel if needed, then `adb install -r` the APK.
+          MD
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk \
+              rosemary-miui_a13-v9e-AnyKernel3.zip --clobber
+          else
+            gh release create "$TAG" \
+              systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk \
+              rosemary-miui_a13-v9e-AnyKernel3.zip \
+              --title "$TITLE" --notes "$BODY"
+          fi
+          gh release view "$TAG"
