@@ -1,0 +1,32 @@
+name: Attach v9f pair assets
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download kernel + manager
+        run: |
+          set -euo pipefail
+          curl -sL -o rosemary-miui_a13-v9f-AnyKernel3.zip \
+            "https://github.com/OctopusAssem/NonGKI_Kernel_Build_2nd/releases/download/v9f/rosemary-miui_a13-v9f-AnyKernel3.zip"
+          curl -sL -o systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk \
+            "https://github.com/OctopusAssem/rosemary-v9e-pair/releases/download/v9e-bakasu-v1.0.0/systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk"
+          ls -la
+          sha256sum rosemary-miui_a13-v9f-AnyKernel3.zip systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk
+
+      - name: Upload to release v9f-bakasu-v1.0.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release upload v9f-bakasu-v1.0.0 \
+            rosemary-miui_a13-v9f-AnyKernel3.zip \
+            systemui-manager-bakasu-v1.0.0-spoofed-v2only.apk \
+            -R "$GITHUB_REPOSITORY" --clobber
+          gh release view v9f-bakasu-v1.0.0 -R "$GITHUB_REPOSITORY"
